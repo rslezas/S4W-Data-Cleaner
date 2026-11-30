@@ -22,7 +22,10 @@ ASSET_UID = "aT26khDKpxRHvRcqzgEo5x"
 
 headers = {"Authorization": f"Token {TOKEN}"}
 
-out_path = Path(r"data\observations.csv")
+site_root = Path(__file__).resolve().parents[1]
+data_folder = site_root / "data"
+
+out_path = data_folder / "observations.csv"
 
 def has_value(v):
     return pd.notna(v) and str(v).strip() != ""

@@ -8,9 +8,9 @@ from PIL import Image
 from urllib.parse import urlparse
 from contextlib import contextmanager
 
-from fetch_news_article import get_article_elements
-from fetch_metadata import verify_media_location
-from fetch_geodata import get_location_details
+from flood_repository_2.py.helpers.fetch_news_article import get_article_elements
+from flood_repository_2.py.helpers.fetch_metadata import verify_media_location
+from flood_repository_2.py.helpers.fetch_geodata import get_location_details
 
 # Local media paths such as "media/downloads/abc.jpg" are relative to the website folder
 site_root = Path(__file__).resolve().parents[1]
@@ -65,7 +65,6 @@ def guess_content_type(suffix):
 
     return guessed
 
-
 @contextmanager
 def open_media(source_url):
     """Yield (media_path, content_type) for a local file or a downloaded URL."""
@@ -92,7 +91,6 @@ def open_media(source_url):
 
         yield media_path, content_type
 
-
 def is_youtube_url(url):
     hostname = (urlparse(url).hostname or "").lower()
 
@@ -103,7 +101,6 @@ def is_youtube_url(url):
         "youtu.be",
         "www.youtu.be",
     }
-
 
 def download_media(url, destination):
     downloaded_bytes = 0
