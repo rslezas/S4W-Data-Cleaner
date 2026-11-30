@@ -27,6 +27,24 @@ data_folder = site_root / "data"
 
 out_path = data_folder / "observations.csv"
 
+output_columns = [
+    "observation_id",
+    "event_id",
+    "observation_title",
+    "event_name",
+    "datetime",
+    "river",
+    "watershed",
+    "location",
+    "latitude",
+    "longitude",
+    "description",
+    "source_url",
+    "author",
+    "evidence_type",
+    "qc_flag"
+]
+
 def has_value(v):
     return pd.notna(v) and str(v).strip() != ""
 
@@ -91,6 +109,7 @@ def submissions_to_attachment_rows(submissions):
 
     return pd.json_normalize(records, sep="/")
 
+
 def fetch_submissions():
 
     url = f"{KOBO_URL}/api/v2/assets/{ASSET_UID}/data/?format=json&limit=1000"
@@ -103,24 +122,46 @@ def fetch_submissions():
         rows.extend(page["results"])
         url = page["next"]
 
+    # Load existing observations, handling missing or empty CSV files
+    if out_path.exists() and out_path.stat().st_size > 0:
+        existing_observations = pd.read_csv(out_path, low_memory=False)
+    else:
+        existing_observations = pd.DataFrame(columns=output_columns)
+
+    existing_ids = set(existing_observations["observation_id"].dropna())
+
+    # Convert submissions into observation rows
     observations = submissions_to_attachment_rows(rows)
 
-    existing_observations = pd.read_csv(out_path, low_memory=False)
+    # Handle no submissions
+    if observations.empty:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        existing_observations.to_csv(out_path, index=False)
+        print(f"No submissions found. Existing observations: {len(existing_observations)}")
+        return
 
-    existing_ids = set(existing_observations["observation_id"])
     new_rows = observations[~observations["observation_id"].isin(existing_ids)]
-    to_download = new_rows[new_rows["local_filename"].notna()]
 
-    entries = []
+    to_download = new_rows[
+        new_rows["local_filename"].notna() &
+        (new_rows["local_filename"].astype(str).str.strip() != "")
+    ]
 
+    # Download attachments
     with ThreadPoolExecutor(max_workers=6) as pool:
-        failed_ids = {i for i in pool.map(safe_download, (r for _, r in to_download.iterrows())) if i}
+        failed_ids = {
+            i for i in pool.map(
+                safe_download,
+                (r for _, r in to_download.iterrows())
+            ) if i
+        }
+
     new_rows = new_rows[~new_rows["observation_id"].isin(failed_ids)]
 
-    for _, observation in new_rows.iterrows():
+    # Convert new observations into the output format
+    entries = []
 
-        if observation["observation_id"] in existing_ids:
-            continue
+    for _, observation in new_rows.iterrows():
 
         source_url = get_source_url(observation)
 
@@ -150,15 +191,22 @@ def fetch_submissions():
 
         entries.append(new_entry)
 
-    out_path.parent.mkdir(exist_ok=True)
+    # Append new observations to existing observations
+    new_observations = pd.DataFrame(entries, columns=output_columns)
 
-    new_observations = pd.DataFrame(entries)
+    existing_observations = pd.concat(
+        [existing_observations, new_observations],
+        ignore_index=True
+    )
 
-    existing_observations = pd.concat([existing_observations, new_observations], ignore_index=True)
-
+    # Save results
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     existing_observations.to_csv(out_path, index=False)
 
-    print(f"Saved {len(new_observations)} rows from {len(rows)} submissions to {out_path}")
+    print(
+        f"Saved {len(new_observations)} new rows "
+        f"from {len(rows)} submissions to {out_path}"
+    )
 
 if __name__ == "__main__":
     fetch_submissions()

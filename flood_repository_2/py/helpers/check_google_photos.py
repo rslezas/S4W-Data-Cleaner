@@ -4,7 +4,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 
 # Locate the repository data folder
-site_root = Path(__file__).resolve().parents[1]
+site_root = Path(__file__).resolve().parents[2]
 data_folder = site_root / "data"
 
 input_file = data_folder / "processed_observations.csv"

@@ -2,7 +2,7 @@ from tqdm import tqdm
 from pathlib import Path
 import pandas as pd
 import sys
-from flood_repository_2.py.helpers.observation_checks import common_passes, type_passes, populate_location
+from helpers.observation_checks import common_passes, type_passes, populate_location
 
 # Paths to saved tables
 site_root = Path(__file__).resolve().parents[1]
@@ -25,24 +25,26 @@ manual_records = manual_observations.to_dict("records")
 passed_entries = []
 rejected_entries = []
 
-# Check if processed observations exist
-if observations_output_path.exists():
-    # Determine which records already have been processed
+# Check if processed observations exist and are not empty
+if observations_output_path.exists() and observations_output_path.stat().st_size > 0:
+
     previous = pd.read_csv(observations_output_path, low_memory=False)
 
-    # Keep previously auto-passed records (manual ones are regenerated below)
-    kept = previous[previous["qc_flag"] == "AutoPassed"].to_dict("records")
+    if not previous.empty and {"qc_flag", "observation_id"}.issubset(previous.columns):
 
-    # Remove processed observations that aren't in observations.csv
-    current_ids = {r["observation_id"] for r in records}
-    kept = [r for r in kept if r["observation_id"] in current_ids]
+        # Keep previously auto-passed records (manual ones are regenerated below)
+        kept = previous[previous["qc_flag"] == "AutoPassed"].to_dict("records")
 
-    # Add previously passed records to the passed_entries array
-    passed_entries.extend(kept)
-    done_ids = {r["observation_id"] for r in kept}
+        # Remove processed observations that aren't in observations.csv
+        current_ids = {r["observation_id"] for r in records}
+        kept = [r for r in kept if r["observation_id"] in current_ids]
 
-    # Only process records that are not previously passed
-    records = [r for r in records if r["observation_id"] not in done_ids]
+        # Add previously passed records to the passed_entries array
+        passed_entries.extend(kept)
+        done_ids = {r["observation_id"] for r in kept}
+
+        # Only process records that are not previously passed
+        records = [r for r in records if r["observation_id"] not in done_ids]
 
 def process_observation(entry):
     evidence_type = str(entry.get("evidence_type") or "").strip().lower()

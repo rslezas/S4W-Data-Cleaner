@@ -9,7 +9,7 @@ from shapely.ops import transform
 max_river_distance = 1000 # meters
 
 # Assumes this script is inside the project's py folder
-project_root = Path(__file__).resolve().parent.parent
+project_root = Path(__file__).resolve().parents[2]
 geodata_dir = project_root / "data" / "geojson"
 
 # Convert longitude/latitude to metres for Kathmandu Valley (UTM zone 45N)

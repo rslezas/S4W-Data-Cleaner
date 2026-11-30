@@ -8,12 +8,12 @@ from PIL import Image
 from urllib.parse import urlparse
 from contextlib import contextmanager
 
-from flood_repository_2.py.helpers.fetch_news_article import get_article_elements
-from flood_repository_2.py.helpers.fetch_metadata import verify_media_location
-from flood_repository_2.py.helpers.fetch_geodata import get_location_details
+from helpers.fetch_news_article import get_article_elements
+from helpers.fetch_metadata import verify_media_location
+from helpers.fetch_geodata import get_location_details
 
 # Local media paths such as "media/downloads/abc.jpg" are relative to the website folder
-site_root = Path(__file__).resolve().parents[1]
+site_root = Path(__file__).resolve().parents[2]
 
 # Minimum size for an image to be displayed
 min_width = 200

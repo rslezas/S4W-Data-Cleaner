@@ -11,7 +11,7 @@ request_timeout = 30
 # Largest allowed difference between the submitted location and the file's GPS, in degrees (~500 m)
 margin = 0.005
 
-project_root = Path(__file__).resolve().parent.parent
+project_root = Path(__file__).resolve().parents[2]
 
 # Bundled Windows copy of ExifTool
 bundled_exiftool = project_root / "tools" / "exiftool" / "exiftool.exe"
