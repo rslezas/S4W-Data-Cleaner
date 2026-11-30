@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 ~$*.xlsx
+app/data/layers/rivers.geojson
+app/data/layers/wards.geojson
+app/data/layers/watersheds.geojson
