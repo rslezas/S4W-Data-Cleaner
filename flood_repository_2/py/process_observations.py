@@ -1,20 +1,22 @@
-import csv
-import pandas as pd
-import datetime as dt
-import pathlib
-import time
-import requests
-from pathlib import Path
-from image_censor import censorImage, censorImages
 from tqdm import tqdm
+from pathlib import Path
+import pandas as pd
+import sys
+from flood_repository_2.py.helpers.observation_checks import common_passes, type_passes, populate_location
 
-from observation_checks import common_passes, type_passes, populate_location
+# Paths to saved tables
+site_root = Path(__file__).resolve().parents[1]
+observations_path = site_root / "data" / "observations.csv"
+manual_observations_path = site_root / "data" / "manual_observations.csv"
+observations_output_path = site_root / "data" / "processed_observations.csv"
 
-observations_path = Path(r"data/observations.csv")
-manual_observations_path = Path(r"data/manual_observations.csv")
-observations_output_path = Path(r"data/processed_observations.csv")
-
+# Read observations and manual observations
 observations = pd.read_csv(observations_path, low_memory=False)
+
+# Abort if the fetch step left nothing, so good data is never overwritten
+if observations.empty:
+    sys.exit("observations.csv is empty; leaving processed_observations.csv unchanged.")
+
 records = observations.to_dict("records")
 
 manual_observations = pd.read_csv(manual_observations_path, low_memory=False)
@@ -23,7 +25,24 @@ manual_records = manual_observations.to_dict("records")
 passed_entries = []
 rejected_entries = []
 
-# Create a function that only processes new observations every so often
+# Check if processed observations exist
+if observations_output_path.exists():
+    # Determine which records already have been processed
+    previous = pd.read_csv(observations_output_path, low_memory=False)
+
+    # Keep previously auto-passed records (manual ones are regenerated below)
+    kept = previous[previous["qc_flag"] == "AutoPassed"].to_dict("records")
+
+    # Remove processed observations that aren't in observations.csv
+    current_ids = {r["observation_id"] for r in records}
+    kept = [r for r in kept if r["observation_id"] in current_ids]
+
+    # Add previously passed records to the passed_entries array
+    passed_entries.extend(kept)
+    done_ids = {r["observation_id"] for r in kept}
+
+    # Only process records that are not previously passed
+    records = [r for r in records if r["observation_id"] not in done_ids]
 
 def process_observation(entry):
     evidence_type = str(entry.get("evidence_type") or "").strip().lower()
@@ -49,8 +68,9 @@ def run_processing(records, manual=False):
         if rejection_reason is None:
             try:
                 populate_location(entry)
-            except Exception:
-                pass                      # one bad coordinate shouldn't stop the whole run
+            except Exception as e:
+                # One bad coordinate shouldn't stop the whole run
+                tqdm.write(f"populate_location failed for {entry.get('observation_id')}: {e}")
             entry["qc_flag"] = "HumanPassed" if manual else "AutoPassed"
             passed_entries.append(entry)
         else:
@@ -58,8 +78,20 @@ def run_processing(records, manual=False):
             entry["rejection_reason"] = rejection_reason
             rejected_entries.append(entry)
 
+# Process submitted and manual (historical) records
 run_processing(records)
 run_processing(manual_records, manual=True)
 
-processed = pd.DataFrame(passed_entries + rejected_entries).reset_index(drop=True)
+# Abort if there is nothing to write, so an empty result never overwrites the file
+if not (passed_entries or rejected_entries):
+    sys.exit("No observations to write; leaving processed_observations.csv unchanged.")
+
+# Combine and sort entries
+processed = (
+    pd.DataFrame(passed_entries + rejected_entries)
+    .sort_values("observation_id", key=lambda s: s.astype(str), kind="stable")
+    .reset_index(drop=True)
+)
+
+# Save to processed_observations.csv
 processed.to_csv(observations_output_path, index=False, encoding="utf-8-sig")

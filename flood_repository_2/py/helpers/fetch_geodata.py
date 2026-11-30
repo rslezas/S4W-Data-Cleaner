@@ -5,20 +5,23 @@ from pyproj import Transformer
 from shapely.geometry import Point, shape
 from shapely.ops import transform
 
+# Not used: the distance limit is passed in by the caller (see get_location_details)
 max_river_distance = 1000 # meters
 
-# Assumes this script is inside the project's py folder.
+# Assumes this script is inside the project's py folder
 project_root = Path(__file__).resolve().parent.parent
 geodata_dir = project_root / "data" / "geojson"
 
-# Convert longitude/latitude to metres for Kathmandu Valley.
+# Convert longitude/latitude to metres for Kathmandu Valley (UTM zone 45N)
 to_meters = Transformer.from_crs(
     "EPSG:4326",
     "EPSG:32645",
     always_xy=True,
 ).transform
 
-# Load and prepare each dataset once.
+###### Load GeoJSON Data ######
+
+# Load and prepare each dataset once, when this file is first imported
 def load_features(filename, name_fields, allowed_types):
     with (geodata_dir / filename).open(
         encoding="utf-8-sig"
@@ -30,6 +33,7 @@ def load_features(filename, name_fields, allowed_types):
     for feature in data["features"]:
         geometry_data = feature.get("geometry")
 
+        # Skip features with no shape, or a shape of the wrong kind
         if not geometry_data:
             continue
 
@@ -38,7 +42,7 @@ def load_features(filename, name_fields, allowed_types):
 
         properties = feature.get("properties") or {}
 
-        # Use the first available name without changing its capitalization.
+        # Use the first available name without changing its capitalization
         name = next(
             (
                 str(properties[field]).strip()
@@ -49,6 +53,7 @@ def load_features(filename, name_fields, allowed_types):
             None,
         )
 
+        # Features without a name can't be reported, so they are skipped
         if name is None:
             continue
 
@@ -60,6 +65,8 @@ def load_features(filename, name_fields, allowed_types):
         if not geometry.is_valid:
             raise ValueError(f"Invalid geometry in {filename}.")
 
+        # Keep the original shape for "which area is this point in" checks,
+        # and a copy in metres for distance checks
         features.append({
             "name": name,
             "geometry": geometry,
@@ -67,7 +74,6 @@ def load_features(filename, name_fields, allowed_types):
         })
 
     return features
-
 
 watersheds = load_features(
     "watersheds.geojson",
@@ -81,7 +87,9 @@ rivers = load_features(
     {"LineString", "MultiLineString"},
 )
 
-# This function returns the name of the shape that a point falls into on a GeoJSON
+###### Location Lookups ######
+
+# Returns the name of the first shape that contains the point, or None
 def find_containing_name(point, features):
     for feature in features:
         if feature["geometry"].covers(point):
@@ -89,7 +97,7 @@ def find_containing_name(point, features):
 
     return None
 
-# Populates location details from GeoJSON features 
+# Populates location details from GeoJSON features
 def get_location_details(latitude, longitude, max_river_distance_m=None):
     result = {
         "watershed": None,
@@ -98,12 +106,14 @@ def get_location_details(latitude, longitude, max_river_distance_m=None):
         "river_distance_m": None,
     }
 
+    # Coordinates must be numbers
     try:
         latitude = float(latitude)
         longitude = float(longitude)
     except (TypeError, ValueError):
         return result
 
+    # ...and valid ones (this also rejects NaN)
     if not (
         math.isfinite(latitude)
         and math.isfinite(longitude)
@@ -112,25 +122,23 @@ def get_location_details(latitude, longitude, max_river_distance_m=None):
     ):
         return result
 
-    # GeoJSON and Shapely use longitude first.
+    # GeoJSON and Shapely use longitude first
     point = Point(longitude, latitude)
 
     result["watershed"] = find_containing_name(point, watersheds)
-    #result["location_name"] = find_containing_name(point, municipalities)
 
+    # Find the nearest river, measuring in metres
     if rivers:
         point_metres = transform(to_meters, point)
 
-        nearest = min(
-            rivers,
-            key=lambda river: river["geometry_metres"].distance(point_metres),
-        )
+        # Measure each distance once, then take the smallest
+        distances = [(river["geometry_metres"].distance(point_metres), river["name"]) for river in rivers]
+        distance, nearest_name = min(distances, key=lambda pair: pair[0])
 
-        distance = nearest["geometry_metres"].distance(point_metres)
         result["river_distance_m"] = round(distance, 1)
 
-        # Optionally avoid assigning a river that is too far away.
+        # Optionally avoid assigning a river that is too far away
         if max_river_distance_m is None or distance <= max_river_distance_m:
-            result["nearest_river"] = nearest["name"]
+            result["river"] = nearest_name
 
     return result

@@ -1,34 +1,36 @@
 import tempfile
 import time
-from pathlib import Path
-from urllib.parse import urlparse
-
 import requests
-from PIL import Image
 import mimetypes
+
+from pathlib import Path
+from PIL import Image
+from urllib.parse import urlparse
 from contextlib import contextmanager
 
 from fetch_news_article import get_article_elements
 from fetch_metadata import verify_media_location
 from fetch_geodata import get_location_details
 
-site_root = Path(__file__).resolve().parent.parent
+# Local media paths such as "media/downloads/abc.jpg" are relative to the website folder
+site_root = Path(__file__).resolve().parents[1]
 
+# Minimum size for an image to be displayed
 min_width = 200
 min_height = 150
 
+# Limits for web requests and downloads
 request_timeout = 15
 download_timeout = 120
 max_download_bytes = 100 * 1024 * 1024  # 100 MiB per file.
 
+# Set to False to accept media with no readable GPS data (a location mismatch is still rejected)
+require_location_match = True
+
+# Video types that mimetypes may not know on every system
+video_extensions = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".avi", ".mkv"}
+
 ###### Shared Helpers ######
-
-import mimetypes
-from contextlib import contextmanager
-
-# Local paths such as "media/downloads/abc.jpg" are relative to the website folder (flood_repository_2).
-site_root = Path(__file__).resolve().parent.parent
-
 
 def is_online_url(value):
     return urlparse(str(value or "").strip()).scheme in {"http", "https"}
@@ -41,36 +43,55 @@ def resolve_local_path(value):
     if not text or is_online_url(text):
         return None
 
-    path = (site_root / text).resolve()
-
-    # Refuse paths that escape the site folder (e.g. "../../secrets.txt").
     try:
+        path = (site_root / text).resolve()
+
+        # Refuse paths that escape the site folder (e.g. "../../secrets.txt")
         path.relative_to(site_root)
-    except ValueError:
+
+    except (ValueError, OSError):
         return None
 
     return path if path.is_file() else None
 
 
+def guess_content_type(suffix):
+    # Guess a MIME type from a file extension, with a fallback for common video types
+    suffix = suffix.lower()
+    guessed = mimetypes.guess_type("file" + suffix)[0] or ""
+
+    if not guessed and suffix in video_extensions:
+        guessed = "video/" + suffix.lstrip(".")
+
+    return guessed
+
+
 @contextmanager
 def open_media(source_url):
     """Yield (media_path, content_type) for a local file or a downloaded URL."""
+
+    # Local file: use it in place and guess the type from the extension
     if not is_online_url(source_url):
         local_path = resolve_local_path(source_url)
 
         if local_path is None:
             raise FileNotFoundError(source_url)
 
-        # Local files have no server header, so the type is guessed from the extension.
-        content_type = mimetypes.guess_type(local_path.name)[0] or ""
-        yield local_path, content_type
+        yield local_path, guess_content_type(local_path.suffix)
         return
 
-    # Online file: download to a temp folder that is deleted afterwards.
+    # Online file: download to a temp folder that is deleted afterwards
     with tempfile.TemporaryDirectory() as temp_dir:
         media_path = Path(temp_dir) / "media"
         content_type = download_media(source_url, media_path)
+
+        # Some servers send a generic type for video files, so fall back to the extension
+        if content_type in {"", "application/octet-stream", "binary/octet-stream"}:
+            suffix = Path(urlparse(source_url).path).suffix
+            content_type = guess_content_type(suffix) or content_type
+
         yield media_path, content_type
+
 
 def is_youtube_url(url):
     hostname = (urlparse(url).hostname or "").lower()
@@ -83,6 +104,7 @@ def is_youtube_url(url):
         "www.youtu.be",
     }
 
+
 def download_media(url, destination):
     downloaded_bytes = 0
     started = time.monotonic()
@@ -94,13 +116,14 @@ def download_media(url, destination):
     ) as response:
         response.raise_for_status()
 
-        # Reject oversized files early when a size is provided.
+        # Reject oversized files early when a size is provided
         content_length = response.headers.get("Content-Length", "")
 
         if content_length.isdigit():
             if int(content_length) > max_download_bytes:
                 raise ValueError("Media exceeds the download size limit.")
 
+        # Keep only the type, without parameters such as charset
         content_type = (
             response.headers.get("Content-Type", "")
             .split(";")[0]
@@ -118,7 +141,7 @@ def download_media(url, destination):
 
                 downloaded_bytes += len(chunk)
 
-                # Enforce the limit even when Content-Length is absent.
+                # Enforce the limit even when Content-Length is absent
                 if downloaded_bytes > max_download_bytes:
                     raise ValueError("Media exceeds the download size limit.")
 
@@ -132,19 +155,24 @@ def download_media(url, destination):
 def check_source_url(entry):
     url = str(entry.get("source_url") or "").strip()
 
-    # Local files only need to exist.
-    if url and not is_online_url(url):
+    # A blank cell is read from the CSV as NaN, which str() turns into "nan"
+    if not url or url.lower() == "nan":
+        return "Missing or invalid source URL."
+
+    # Local files only need to exist
+    if not is_online_url(url):
         if resolve_local_path(url) is None:
             return "Local media file not found."
         return None
 
+    # Online URLs must respond with a success status
     try:
         parsed = urlparse(url)
 
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             return "Missing or invalid source URL."
 
-        # Accessing port checks for invalid port values.
+        # Accessing port checks for invalid port values
         parsed.port
 
         with requests.get(
@@ -155,9 +183,10 @@ def check_source_url(entry):
         ) as response:
             if not 200 <= response.status_code < 300:
 
+                # Many sites block automated requests with a 403
                 if response.status_code == 403:
-                    return f"Manual entry required."
-                
+                    return "Manual entry required."
+
                 return f"HTTP return: {response.status_code}."
 
     except Exception:
@@ -182,7 +211,11 @@ def check_media_location(entry, media_path):
         if result is False:
             return "Media failed location verification."
 
-        return "Media location could not be verified."
+        # No readable GPS data in the file
+        if require_location_match:
+            return "Media location could not be verified."
+
+        return None
 
     except Exception:
         return "Media location check failed."
@@ -191,6 +224,7 @@ def check_media_location(entry, media_path):
 ###### Image Processing ######
 
 def check_image(entry, media_path, check_location=True):
+    # The file must decode as an image and be large enough to display
     try:
         with Image.open(media_path) as image:
             image.load()
@@ -209,13 +243,15 @@ def check_image(entry, media_path, check_location=True):
 
 
 def populate_image(entry):
-    entry["image_url"] = str(entry["source_url"]).strip()
+    # Save with forward slashes so local paths work in a URL
+    entry["image_url"] = str(entry["source_url"]).strip().replace("\\", "/")
 
 
 def process_image(entry, check_location=True):
     source_url = str(entry["source_url"]).strip()
 
     try:
+        # Local files are used in place, online files are downloaded to a temp folder
         with open_media(source_url) as (media_path, content_type):
             rejection_reason = check_image(
                 entry,
@@ -246,6 +282,7 @@ def process_image(entry, check_location=True):
 ###### Video Processing ######
 
 def get_youtube_info(video_url):
+    # YouTube's oEmbed endpoint returns the title and author without an API key
     response = requests.get(
         "https://www.youtube.com/oembed",
         params={
@@ -267,6 +304,7 @@ def get_youtube_info(video_url):
 
 
 def check_video(entry, video_data, media_path=None):
+    # YouTube videos only need valid metadata
     if video_data["provider"] == "youtube":
         if video_data.get("type") != "video":
             return "YouTube video metadata is unavailable."
@@ -274,10 +312,10 @@ def check_video(entry, video_data, media_path=None):
         if not (video_data.get("title") or "").strip():
             return "YouTube video title is missing."
 
-        # YouTube links do not provide original-file GPS metadata.
+        # YouTube links do not provide original-file GPS metadata
         return None
 
-    # This checks the server's declared type, not video decoding.
+    # This checks the declared or guessed type, not video decoding
     content_type = video_data.get("content_type", "")
 
     if not content_type.startswith("video/"):
@@ -290,8 +328,10 @@ def check_video(entry, video_data, media_path=None):
 
 
 def populate_video(entry, video_data):
-    entry["video_url"] = str(entry["source_url"]).strip()
+    # Save with forward slashes so local paths work in a URL
+    entry["video_url"] = str(entry["source_url"]).strip().replace("\\", "/")
 
+    # YouTube's title and author replace the submitted ones
     if video_data["provider"] == "youtube":
         if video_data.get("title"):
             entry["observation_title"] = video_data["title"]
@@ -315,7 +355,7 @@ def process_video(entry):
             populate_video(entry, video_data)
 
         else:
-            # Direct video files (online or local) need a local path for GPS inspection.
+            # Direct video files (online or local) need a local path for GPS inspection
             with open_media(video_url) as (media_path, content_type):
                 video_data = {
                     "provider": "direct",
@@ -333,6 +373,9 @@ def process_video(entry):
 
                 populate_video(entry, video_data)
 
+    except FileNotFoundError:
+        return "Local media file not found."
+
     except ValueError:
         return "Video size or metadata is invalid."
 
@@ -348,6 +391,7 @@ def process_video(entry):
 ###### News Report Processing ######
 
 def check_news_report(article_data):
+    # The article needs a headline and a source name
     title, _, _, _, source = article_data
 
     if not (title or "").strip() or not (source or "").strip():
@@ -359,6 +403,7 @@ def check_news_report(article_data):
 def populate_news_report(entry, article_data):
     title, date, thumbnail, description, source = article_data
 
+    # The article's headline and source replace the submitted title and author
     entry["observation_title"] = title
     entry["author"] = source
 
@@ -368,10 +413,11 @@ def populate_news_report(entry, article_data):
     if description:
         entry["description"] = description
 
+    # Use the article's thumbnail as the image if it passes the image checks
     if thumbnail:
         thumbnail_entry = {"source_url": thumbnail}
 
-        # A news thumbnail does not need to match submitted GPS.
+        # A news thumbnail does not need to match submitted GPS
         thumbnail_reason = process_image(
             thumbnail_entry,
             check_location=False,
@@ -379,6 +425,7 @@ def populate_news_report(entry, article_data):
 
         if thumbnail_reason is None:
             entry["image_url"] = thumbnail_entry["image_url"]
+
 
 def process_news_report(entry):
     try:
@@ -398,9 +445,11 @@ def process_news_report(entry):
 
     return None
 
+
 ###### Populate Location Fields ######
 
 def populate_location(entry):
+    # Look up the watershed and nearest river within 1 km of the coordinates
     details = get_location_details(
         entry.get("latitude"),
         entry.get("longitude"),
@@ -413,12 +462,15 @@ def populate_location(entry):
     #if not entry.get("location"):
     #    entry["location"] = details["location_name"]
 
+
 ###### Processing Passes ######
 
+# Checks run on every observation, in order
 common_passes = [
     check_source_url,
 ]
 
+# Extra checks for each evidence type, run after the common ones
 type_passes = {
     "image": [
         process_image,

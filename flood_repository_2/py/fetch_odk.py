@@ -14,7 +14,6 @@ import requests
 import json
 import pandas as pd
 from pathlib import Path
-from image_censor import censorImage
 from concurrent.futures import ThreadPoolExecutor
 
 KOBO_URL = "https://kf.kobotoolbox.org"

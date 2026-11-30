@@ -2,7 +2,7 @@ name: Update observations
 
 on:
   schedule:
-    - cron: "*/5 * * * *"        # every 5 minutes
+    - cron: "17 * * * *"        # hourly, at 17 minutes past (UTC)
   workflow_dispatch:            # adds a "Run workflow" button in the Actions tab
 
 permissions:
@@ -27,13 +27,18 @@ jobs:
 
       - run: pip install -r requirements.txt
 
+      - name: Install ExifTool
+        run: |
+          sudo apt-get update && sudo apt-get install -y libimage-exiftool-perl
+          exiftool -ver
+
       - name: Fetch and process observations
         working-directory: flood_repository_2
         env:
           KOBO_TOKEN: ${{ secrets.KOBO_TOKEN }}
         run: |
-          python flood_repository_2/py/fetch_odk.py
-          python flood_repository_2/py/process_observations.py
+          python py/fetch_odk.py
+          python py/process_observations.py
 
       - name: Commit results
         run: |
