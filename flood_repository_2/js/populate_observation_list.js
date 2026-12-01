@@ -156,7 +156,7 @@ function createObservationCard(observation) {
 
     if (mediaPaths.length > 0) {
         // Local photos and videos from the observation's media column
-        mediaContent.appendChild(createMediaCarousel(mediaPaths, title.textContent));
+        mediaContent.appendChild(createMediaCarousel(mediaPaths, title.textContent, "100%", "cover"));
     }
     else if (type == "video" && videoURL) {
 

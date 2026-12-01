@@ -25,7 +25,7 @@ download_timeout = 120
 max_download_bytes = 100 * 1024 * 1024  # 100 MiB per file.
 
 # Set to False to accept media with no readable GPS data (a location mismatch is still rejected)
-require_location_match = True
+require_location_match = False
 
 # Video types that mimetypes may not know on every system
 video_extensions = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".avi", ".mkv"}

@@ -56,9 +56,16 @@ function isVideoPath(path) {
 }
 
 // Photo/video viewer with Previous and Next buttons for one or more media paths.
-function createMediaCarousel(paths, altText, height = "240px") {
+// height "100%" fills the parent frame; fit is the CSS object-fit for photos.
+function createMediaCarousel(paths, altText, height = "240px", fit = "contain") {
+    const fill = height === "100%";
     const wrapper = document.createElement("div");
     const mediaContainer = document.createElement("div");
+
+    if (fill) {
+        wrapper.style.cssText = "display:flex;flex-direction:column;width:100%;height:100%;";
+        mediaContainer.style.cssText = "flex:1;min-height:0;";
+    }
     let current = 0;
 
     function show() {
@@ -68,7 +75,9 @@ function createMediaCarousel(paths, altText, height = "240px") {
 
         element.src = mediaPathToURL(path);
         element.style.cssText =
-            `display:block;width:100%;height:${height};object-fit:contain;`;
+            `display:block;width:100%;height:${height};` +
+            `object-fit:${isVideo ? "contain" : fit};` +
+            (isVideo ? "background:#000;" : "");
 
         if (isVideo) {
             element.controls = true;
@@ -92,8 +101,9 @@ function createMediaCarousel(paths, altText, height = "240px") {
 
     if (paths.length > 1) {
         const controls = document.createElement("div");
-        controls.style.cssText =
-            "display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;";
+        controls.style.cssText = fill
+            ? "display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px;font-size:12px;"
+            : "display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;";
 
         const previous = document.createElement("button");
         previous.textContent = "Previous";

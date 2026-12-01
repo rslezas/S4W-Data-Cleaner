@@ -102,12 +102,14 @@ def run_processing(records, manual=False):
         prepare_entry(entry, manual)
         rejection_reason = None if manual else process_observation(entry)
 
+        # Look up river and watershed for every observation, including rejected ones
+        try:
+            populate_location(entry)
+        except Exception as e:
+            # One bad coordinate shouldn't stop the whole run
+            tqdm.write(f"populate_location failed for {entry.get('observation_id')}: {e}")
+
         if rejection_reason is None:
-            try:
-                populate_location(entry)
-            except Exception as e:
-                # One bad coordinate shouldn't stop the whole run
-                tqdm.write(f"populate_location failed for {entry.get('observation_id')}: {e}")
             entry["qc_flag"] = "HumanPassed" if manual else "AutoPassed"
             passed_entries.append(entry)
         else:
