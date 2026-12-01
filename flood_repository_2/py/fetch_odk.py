@@ -81,6 +81,41 @@ def download_attachment(observation):
                 f.write(chunk)
         tmp.replace(save_path)
 
+
+def clean_removed_attachments(observations):
+    downloads_folder = Path("media") / "downloads"
+
+    if not downloads_folder.exists():
+        return 0
+
+    # Get filenames of all attachments currently in KoboToolbox
+    if "local_filename" in observations.columns:
+        active_files = {
+            str(filename).strip()
+            for filename in observations["local_filename"].dropna()
+            if str(filename).strip()
+        }
+    else:
+        active_files = set()
+
+    deleted_count = 0
+
+    # Delete files that are no longer referenced by Kobo submissions
+    for file_path in downloads_folder.iterdir():
+
+        if not file_path.is_file():
+            continue
+
+        if file_path.name.endswith(".part"):
+            continue
+
+        if file_path.name not in active_files:
+            file_path.unlink()
+            deleted_count += 1
+            print(f"Deleted orphaned attachment: {file_path.name}")
+
+    return deleted_count
+
 def submissions_to_attachment_rows(submissions):
     # Accept a JSON string, a full API response, or a single submission
     if isinstance(submissions, str):
@@ -110,6 +145,7 @@ def submissions_to_attachment_rows(submissions):
     return pd.json_normalize(records, sep="/")
 
 
+
 def fetch_submissions():
 
     url = f"{KOBO_URL}/api/v2/assets/{ASSET_UID}/data/?format=json&limit=1000"
@@ -122,30 +158,50 @@ def fetch_submissions():
         rows.extend(page["results"])
         url = page["next"]
 
-    # Load existing observations, handling missing or empty CSV files
+    # Load existing observations
     if out_path.exists() and out_path.stat().st_size > 0:
         existing_observations = pd.read_csv(out_path, low_memory=False)
     else:
         existing_observations = pd.DataFrame(columns=output_columns)
 
-    existing_ids = set(existing_observations["observation_id"].dropna())
-
-    # Convert submissions into observation rows
+    # Convert current Kobo submissions into observation rows
     observations = submissions_to_attachment_rows(rows)
 
-    # Handle no submissions
-    if observations.empty:
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        existing_observations.to_csv(out_path, index=False)
-        print(f"No submissions found. Existing observations: {len(existing_observations)}")
-        return
+    deleted_files = clean_removed_attachments(observations)
 
-    new_rows = observations[~observations["observation_id"].isin(existing_ids)]
+    # Get IDs of all currently existing Kobo observations
+    if "observation_id" in observations.columns:
+        current_ids = set(observations["observation_id"].dropna())
+    else:
+        current_ids = set()
 
-    to_download = new_rows[
-        new_rows["local_filename"].notna() &
-        (new_rows["local_filename"].astype(str).str.strip() != "")
+    # Remove observations that no longer exist in KoboToolbox
+    existing_count = len(existing_observations)
+
+    existing_observations = existing_observations[
+        existing_observations["observation_id"].isin(current_ids)
     ]
+
+    removed_count = existing_count - len(existing_observations)
+
+    # Determine which observations are new
+    existing_ids = set(existing_observations["observation_id"].dropna())
+
+    if observations.empty:
+        new_rows = observations
+    else:
+        new_rows = observations[
+            ~observations["observation_id"].isin(existing_ids)
+        ]
+
+    # Identify new attachments that need downloading
+    if "local_filename" in new_rows.columns:
+        to_download = new_rows[
+            new_rows["local_filename"].notna() &
+            (new_rows["local_filename"].astype(str).str.strip() != "")
+        ]
+    else:
+        to_download = new_rows.iloc[0:0]
 
     # Download attachments
     with ThreadPoolExecutor(max_workers=6) as pool:
@@ -156,7 +212,10 @@ def fetch_submissions():
             ) if i
         }
 
-    new_rows = new_rows[~new_rows["observation_id"].isin(failed_ids)]
+    # Exclude observations whose attachments failed to download
+    new_rows = new_rows[
+        ~new_rows["observation_id"].isin(failed_ids)
+    ]
 
     # Convert new observations into the output format
     entries = []
@@ -191,7 +250,7 @@ def fetch_submissions():
 
         entries.append(new_entry)
 
-    # Append new observations to existing observations
+    # Append new observations to the remaining existing observations
     new_observations = pd.DataFrame(entries, columns=output_columns)
 
     existing_observations = pd.concat(
@@ -199,14 +258,18 @@ def fetch_submissions():
         ignore_index=True
     )
 
-    # Save results
+    # Save synchronized observations
     out_path.parent.mkdir(parents=True, exist_ok=True)
+
     existing_observations.to_csv(out_path, index=False)
 
-    print(
-        f"Saved {len(new_observations)} new rows "
-        f"from {len(rows)} submissions to {out_path}"
-    )
+    print(f"Kobo submissions retrieved: {len(rows)}")
+    print(f"New observations added: {len(new_observations)}")
+    print(f"Observations removed: {removed_count}")
+    print(f"Removed attachment files deleted: {deleted_files}")
+    print(f"Total observations saved: {len(existing_observations)}")
+    print(f"Saved to: {out_path}")
+
 
 if __name__ == "__main__":
     fetch_submissions()
