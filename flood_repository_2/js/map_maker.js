@@ -632,7 +632,11 @@ if (sourceURL && !isBrokenGooglePhotosURL(sourceURL)) {
                 observationMedia[String(properties.observation_id || "").trim()]?.length
             ) {
                 media.appendChild(createObservationMediaGallery(properties));
-            } else if (evidenceType === "image") {
+            } else if (
+                evidenceType === "image" ||
+                // News reports show the article's thumbnail when one was found
+                (evidenceType === "news report" && getPopupURL(properties.image_url))
+            ) {
                 // Prefer the processed image URL, falling back to the source.
 const candidateImageURL =
     getPopupURL(properties.image_url) || sourceURL;
