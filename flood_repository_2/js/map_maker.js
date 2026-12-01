@@ -3,22 +3,10 @@ const data_paths = {
     rivers: "data/geojson/rivers.geojson",
     watersheds: "data/geojson/watersheds.geojson",
     events: "data/events.csv",
-    observations: "data/processed_observations.csv",
-    observationMedia: "data/observation_media.json"
+    observations: "data/processed_observations.csv"
 };
 let observationMedia = {};
 
-async function loadObservationMedia() {
-    const response = await fetch(data_paths.observationMedia);
-
-    if (!response.ok) {
-        throw new Error(
-            `Failed to load observation media: ${response.status}`
-        );
-    }
-
-    observationMedia = await response.json();
-}
 const map = L.map("map").setView([27.7172, 85.3240], 11);
 
 const spiderfier = typeof OverlappingMarkerSpiderfier !== "undefined"
@@ -183,7 +171,7 @@ function createObservationMediaGallery(properties) {
 
     const files = observationMedia[observationId] || [];
 
-    if (files.length === 0 || !eventId) {
+    if (files.length === 0) {
         return gallery;
     }
 
@@ -207,11 +195,10 @@ function createObservationMediaGallery(properties) {
     function showMedia() {
         const filename = files[current];
 
-        const url =
-            `media/${encodeURIComponent(eventId)}/` +
-            encodeURIComponent(filename);
+        // Media paths come from the observation's media column
+        const url = mediaPathToURL(filename);
 
-        const isVideo = /\.mp4$/i.test(filename);
+        const isVideo = isVideoPath(filename);
         const element = document.createElement(isVideo ? "video" : "img");
 
         element.src = url;
@@ -984,7 +971,13 @@ async function loadEvents() {
 }
 
 async function loadObservations() {
-    const observations = await loadCSV(data_paths.observations);
+    // Only observations that passed QC are shown
+    const observations = (await loadCSV(data_paths.observations)).filter(row =>
+        ["AutoPassed", "HumanPassed", "CheckedGood"].includes(String(row.qc_flag || "").trim())
+    );
+
+    // Local photos and videos for each observation
+    observationMedia = buildMediaMap(observations);
 
     layerData.observations = observationsToGeoJSON(observations).features;
 }
@@ -993,8 +986,8 @@ async function initializeLayers() {
 
     populateEventFilter();
 
-    const loaders = [loadRivers, loadWatersheds, loadEvents, loadObservations, loadObservationMedia, loadDhmReports, loadBrokenGooglePhotos];
-    const labels = ["Rivers", "Watersheds", "Events", "Evidence", "Observation Media", "DHM Reports", "Google Photos Link Report"];
+    const loaders = [loadRivers, loadWatersheds, loadEvents, loadObservations, loadDhmReports, loadBrokenGooglePhotos];
+    const labels = ["Rivers", "Watersheds", "Events", "Evidence", "DHM Reports", "Google Photos Link Report"];
     const results = await Promise.allSettled(loaders.map(function (load) {
         return load();
     }));

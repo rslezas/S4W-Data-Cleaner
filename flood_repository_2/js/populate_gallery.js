@@ -75,16 +75,9 @@ function getFilteredObservations() {
         errorElement.textContent = "";
     }
 
-const approvedObservations = galleryObservations.filter(observation => {
-    const observationId = String(observation.observation_id || "").trim();
-
-    const hasVerifiedLocalMedia =
-        Array.isArray(galleryObservationMedia[observationId]) &&
-        galleryObservationMedia[observationId].length > 0;
-
-    return allowedFlags.includes(getQCFlag(observation)) ||
-        hasVerifiedLocalMedia;
-});
+const approvedObservations = galleryObservations.filter(observation =>
+    allowedFlags.includes(getQCFlag(observation))
+);
 
 
 
@@ -170,12 +163,10 @@ function createGalleryCard(observation) {
 
         function showLocalMedia() {
             const filename = localFiles[current];
-            const eventId = String(observation.event_id || "").trim();
-            const url =
-                `media/${encodeURIComponent(eventId)}/` +
-                encodeURIComponent(filename);
+            // Media paths come from the observation's media column
+            const url = mediaPathToURL(filename);
 
-            const isVideo = /\.mp4$/i.test(filename);
+            const isVideo = isVideoPath(filename);
             const element = document.createElement(isVideo ? "video" : "img");
 
             element.src = url;
@@ -433,7 +424,7 @@ async function initializeGallery() {
     gallery.textContent = "Loading observations and checking images…";
 
     try {
-       const [observations, reviewedObservations, events, brokenLinks, observationMedia] = await Promise.all([
+       const [observations, reviewedObservations, events, brokenLinks] = await Promise.all([
     loadCSV("data/processed_observations.csv"),
     loadCSV("data/observations.csv"),
     loadCSV("data/events.csv"),
@@ -442,17 +433,11 @@ async function initializeGallery() {
             throw new Error(`Broken-link report HTTP ${response.status}`);
         }
                 return response.json();
-    }),
-    fetch("data/observation_media.json").then(response => {
-        if (!response.ok) {
-            throw new Error(`Observation media HTTP ${response.status}`);
-        }
-        return response.json();
     })
 ]);
 
 galleryBrokenGooglePhotos = new Set(brokenLinks);
-galleryObservationMedia = observationMedia;
+galleryObservationMedia = buildMediaMap(observations);
 
         galleryEvents = events;
 

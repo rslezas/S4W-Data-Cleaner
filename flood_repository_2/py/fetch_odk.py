@@ -26,6 +26,7 @@ site_root = Path(__file__).resolve().parents[1]
 data_folder = site_root / "data"
 
 out_path = data_folder / "observations.csv"
+downloads_folder = site_root / "media" / "downloads"
 
 output_columns = [
     "observation_id",
@@ -42,7 +43,8 @@ output_columns = [
     "source_url",
     "author",
     "evidence_type",
-    "qc_flag"
+    "qc_flag",
+    "media"
 ]
 
 def has_value(v):
@@ -67,7 +69,7 @@ def safe_download(row):
         return row["observation_id"]
 
 def download_attachment(observation):
-    save_path = Path("media") / "downloads" / observation["local_filename"]
+    save_path = downloads_folder / observation["local_filename"]
     if save_path.exists():
         return
     save_path.parent.mkdir(parents=True, exist_ok=True)
@@ -83,8 +85,6 @@ def download_attachment(observation):
 
 
 def clean_removed_attachments(observations):
-    downloads_folder = Path("media") / "downloads"
-
     if not downloads_folder.exists():
         return 0
 
@@ -245,7 +245,9 @@ def fetch_submissions():
             "source_url": source_url,
             "author": observation["author"],
             "evidence_type": evidence_type,
-            "qc_flag": "Unchecked"
+            "qc_flag": "Unchecked",
+            # Local attachment path, used by every page that shows observation media
+            "media": source_url if source_url.startswith("media/") else ""
         }
 
         entries.append(new_entry)

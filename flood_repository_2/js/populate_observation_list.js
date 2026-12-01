@@ -152,8 +152,13 @@ function createObservationCard(observation) {
     const imageURL = getSourceURL(observation.image_url);
     const videoURL = getSourceURL(observation.video_url);
     const type = normalize(getEvidenceType(observation));
+    const mediaPaths = getMediaPaths(observation);
 
-    if (type == "video" && videoURL) {
+    if (mediaPaths.length > 0) {
+        // Local photos and videos from the observation's media column
+        mediaContent.appendChild(createMediaCarousel(mediaPaths, title.textContent));
+    }
+    else if (type == "video" && videoURL) {
 
         if (videoURL.includes("youtube") || videoURL.includes("youtu.be"))
         {

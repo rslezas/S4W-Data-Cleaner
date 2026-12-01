@@ -1,4 +1,6 @@
 ﻿let dhmReports = {};
+// Media from observations linked to each event (event_id -> paths).
+let eventObservationMedia = {};
 document.addEventListener("DOMContentLoaded", () => {
     const dropdown = document.getElementById("event-select");
 
@@ -45,6 +47,25 @@ dhmReports = Object.fromEntries(
             }
         ])
 );
+
+// Add photos and videos from observations linked to each event.
+try {
+    const observations = await loadCSV("data/processed_observations.csv");
+
+    observations
+        .filter(row =>
+            ["AutoPassed", "HumanPassed", "CheckedGood"].includes(String(row.qc_flag || "").trim())
+        )
+        .forEach(row => {
+            const id = String(row.event_id || "").trim();
+            if (!id) return;
+
+            eventObservationMedia[id] = eventObservationMedia[id] || [];
+            eventObservationMedia[id].push(...getMediaPaths(row));
+        });
+} catch (error) {
+    console.error("Error loading observation media:", error);
+}
 
             dropdown.innerHTML = "";
 
@@ -162,11 +183,20 @@ function showEventPhotos(event) {
     const gallery = document.getElementById("event-gallery");
     if (!gallery) return;
 
-    const photos = Object.keys(event)
-    .filter(key => /^photos\/\d+$/.test(key))
-    .sort((a, b) => Number(a.split("/")[1]) - Number(b.split("/")[1]))
-    .map(key => event[key])
-    .filter(photo => photo && photo.trim());
+    // Event photos (file names in media/{event_id}/ or URLs) first, then linked observation media.
+    const photos = [...new Set([
+        ...Object.keys(event)
+            .filter(key => /^photos\/\d+$/.test(key))
+            .sort((a, b) => Number(a.split("/")[1]) - Number(b.split("/")[1]))
+            .map(key => String(event[key] || "").trim())
+            .filter(Boolean)
+            .map(photo =>
+                /^https?:\/\//i.test(photo) || photo.startsWith("media/")
+                    ? photo
+                    : `media/${event.event_id}/${photo}`
+            ),
+        ...(eventObservationMedia[event.event_id] || [])
+    ])];
 
 if (
     photos.length === 0 &&
@@ -238,13 +268,9 @@ if (
     function updatePhoto() {
         const photo = photos[current];
 
-        const mediaURL = /^https?:\/\//i.test(photo)
-            ? photo
-            : "media/" +
-                encodeURIComponent(event.event_id) + "/" +
-                encodeURIComponent(photo);
+        const mediaURL = mediaPathToURL(photo);
 
-        const isVideo = /\.mp4(?:\?.*)?$/i.test(photo);
+        const isVideo = isVideoPath(photo);
 
         const media = document.createElement(isVideo ? "video" : "img");
         media.src = mediaURL;

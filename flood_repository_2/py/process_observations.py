@@ -10,6 +10,16 @@ observations_path = site_root / "data" / "observations.csv"
 manual_observations_path = site_root / "data" / "manual_observations.csv"
 observations_output_path = site_root / "data" / "processed_observations.csv"
 
+# Optional: observation_id,event_id pairs that link observations (e.g. Kobo submissions) to flood events
+event_assignments_path = site_root / "data" / "event_assignments.csv"
+
+# Other names that forms use for the supported evidence types
+evidence_type_aliases = {
+    "photo": "Image",
+    "photograph": "Image",
+    "picture": "Image",
+}
+
 # Read observations and manual observations
 observations = pd.read_csv(observations_path, low_memory=False)
 
@@ -46,6 +56,30 @@ if observations_output_path.exists() and observations_output_path.stat().st_size
         # Only process records that are not previously passed
         records = [r for r in records if r["observation_id"] not in done_ids]
 
+def has_value(value):
+    return pd.notna(value) and str(value).strip() != ""
+
+def prepare_entry(entry, manual):
+    # Use one name for each evidence type (e.g. Kobo's "photo" becomes "Image")
+    evidence_type = str(entry.get("evidence_type") or "").strip()
+    entry["evidence_type"] = evidence_type_aliases.get(evidence_type.lower(), evidence_type)
+
+    source_url = str(entry.get("source_url") or "").strip() if has_value(entry.get("source_url")) else ""
+
+    # media holds every local file of an observation as "|"-separated paths from the site folder
+    if not has_value(entry.get("media")):
+        entry["media"] = source_url if source_url.startswith("media/") else ""
+
+    # Manual observations skip the checks, so copy online sources into the fields the website displays
+    if manual and source_url.startswith(("http://", "https://")):
+        evidence_type = entry["evidence_type"].lower()
+
+        if evidence_type == "image" and not has_value(entry.get("image_url")):
+            entry["image_url"] = source_url
+
+        if evidence_type == "video" and not has_value(entry.get("video_url")):
+            entry["video_url"] = source_url
+
 def process_observation(entry):
     evidence_type = str(entry.get("evidence_type") or "").strip().lower()
 
@@ -65,6 +99,7 @@ def process_observation(entry):
 def run_processing(records, manual=False):
     for observation in tqdm(records, desc="Processing observations", unit="entry"):
         entry = observation.copy()
+        prepare_entry(entry, manual)
         rejection_reason = None if manual else process_observation(entry)
 
         if rejection_reason is None:
@@ -94,6 +129,17 @@ processed = (
     .sort_values("observation_id", key=lambda s: s.astype(str), kind="stable")
     .reset_index(drop=True)
 )
+
+# Apply event links from event_assignments.csv (these override the event_id in the source files)
+if event_assignments_path.exists():
+    assignments = pd.read_csv(event_assignments_path, dtype=str, keep_default_na=False)
+    assignments = assignments[assignments["event_id"].str.strip() != ""]
+    assigned = dict(zip(assignments["observation_id"].str.strip(), assignments["event_id"].str.strip()))
+
+    processed["event_id"] = [
+        assigned.get(str(observation_id), event_id)
+        for observation_id, event_id in zip(processed["observation_id"], processed["event_id"])
+    ]
 
 # Save to processed_observations.csv
 processed.to_csv(observations_output_path, index=False, encoding="utf-8-sig")

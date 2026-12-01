@@ -20,6 +20,105 @@ function loadJSON(path) {
     });
 }
 
+// Observation media: the "media" column holds "|"-separated paths under media/ (or online URLs).
+function getMediaPaths(row) {
+    return String(row?.media || "")
+        .split("|")
+        .map(path => path.trim().replace(/\\/g, "/"))
+        .filter(path =>
+            /^https?:\/\//i.test(path) ||
+            (/^media\//.test(path) && !path.includes(".."))
+        );
+}
+
+// Map each observation_id to its media paths.
+function buildMediaMap(rows) {
+    const mediaMap = {};
+
+    rows.forEach(row => {
+        const id = String(row.observation_id || "").trim();
+        const paths = getMediaPaths(row);
+
+        if (id && paths.length) mediaMap[id] = paths;
+    });
+
+    return mediaMap;
+}
+
+// Turn a media path into a loadable URL, encoding each folder and file name.
+function mediaPathToURL(path) {
+    if (/^https?:\/\//i.test(path)) return path;
+    return path.split("/").map(encodeURIComponent).join("/");
+}
+
+function isVideoPath(path) {
+    return /\.(mp4|mov|m4v|webm)(\?.*)?$/i.test(path);
+}
+
+// Photo/video viewer with Previous and Next buttons for one or more media paths.
+function createMediaCarousel(paths, altText, height = "240px") {
+    const wrapper = document.createElement("div");
+    const mediaContainer = document.createElement("div");
+    let current = 0;
+
+    function show() {
+        const path = paths[current];
+        const isVideo = isVideoPath(path);
+        const element = document.createElement(isVideo ? "video" : "img");
+
+        element.src = mediaPathToURL(path);
+        element.style.cssText =
+            `display:block;width:100%;height:${height};object-fit:contain;`;
+
+        if (isVideo) {
+            element.controls = true;
+            element.preload = "metadata";
+        } else {
+            element.alt = altText;
+            element.loading = "lazy";
+        }
+
+        mediaContainer.replaceChildren(element);
+
+        if (counter) {
+            counter.textContent =
+                `${isVideo ? "Video" : "Photo"} ${current + 1} of ${paths.length}`;
+        }
+    }
+
+    wrapper.appendChild(mediaContainer);
+
+    let counter = null;
+
+    if (paths.length > 1) {
+        const controls = document.createElement("div");
+        controls.style.cssText =
+            "display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;";
+
+        const previous = document.createElement("button");
+        previous.textContent = "Previous";
+        previous.onclick = () => {
+            current = (current - 1 + paths.length) % paths.length;
+            show();
+        };
+
+        counter = document.createElement("span");
+
+        const next = document.createElement("button");
+        next.textContent = "Next";
+        next.onclick = () => {
+            current = (current + 1) % paths.length;
+            show();
+        };
+
+        controls.append(previous, counter, next);
+        wrapper.appendChild(controls);
+    }
+
+    show();
+    return wrapper;
+}
+
 function loadCSV(path) {
     return new Promise((resolve, reject) => {
         Papa.parse(path, {

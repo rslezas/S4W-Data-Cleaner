@@ -1,5 +1,5 @@
-observation_id,event_id,observation_title,event_name,datetime,river,watershed,location,latitude,longitude,description,source_url,author,evidence_type,qc_flag
-921081103-1,,Test Submission,,2026-11-24T11:30:00.000+05:45,,,,27.666049,85.313394,Hello!,media/downloads/attjB45CuUkMJzRMiMFefC68.png,Evan Forwater,photo,Unchecked
-921081103-2,,Test Submission,,2026-11-24T11:30:00.000+05:45,,,,27.666049,85.313394,Hello!,media/downloads/att7zzyamnFramZ9utP5KFnJ.jpg,Evan Forwater,photo,Unchecked
-921373725-1,,Geotag Test,,2026-11-24T18:03:00+05:45,,,,27.686774,85.309107,,media/downloads/attEL8pNxV5nhucgTnwqMwXb.jpg,Roland Slezas,Image,Unchecked
-925542689-1,,Test 4,,2026-11-30T23:30:00.000+05:45,,,,27.658881,85.294669,Please work,media/downloads/attF9ENs8XFYRegj2RjdLoLz.png,Jon Jacob Jinkelhiemer Schmitt,Image,Unchecked
+observation_id,event_id,observation_title,event_name,datetime,river,watershed,location,latitude,longitude,description,source_url,author,evidence_type,qc_flag,media
+921081103-1,,Test Submission,,2026-11-24T11:30:00.000+05:45,,,,27.666049,85.313394,Hello!,media/downloads/attjB45CuUkMJzRMiMFefC68.png,Evan Forwater,photo,Unchecked,
+921081103-2,,Test Submission,,2026-11-24T11:30:00.000+05:45,,,,27.666049,85.313394,Hello!,media/downloads/att7zzyamnFramZ9utP5KFnJ.jpg,Evan Forwater,photo,Unchecked,
+921373725-1,,Geotag Test,,2026-11-24T18:03:00+05:45,,,,27.686774,85.309107,,media/downloads/attEL8pNxV5nhucgTnwqMwXb.jpg,Roland Slezas,Image,Unchecked,
+925542689-1,,Test 4,,2026-11-30T23:30:00.000+05:45,,,,27.658881,85.294669,Please work,media/downloads/attF9ENs8XFYRegj2RjdLoLz.png,Jon Jacob Jinkelhiemer Schmitt,Image,Unchecked,
