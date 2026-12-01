@@ -288,18 +288,18 @@ async function initializeObservations() {
 
     try {
         // Load observations and the broken-link report together.
-const [observations, brokenLinks] = await Promise.all([
-    loadCSV("flood_repository_2/data/processed_observations.csv"),
-    fetch("data/broken_google_photos.json").then(response => {
-        if (!response.ok) {
-            throw new Error(`Broken-link report HTTP ${response.status}`);
-        }
-        return response.json();
-    })
-]);
+        const [observations, brokenLinks] = await Promise.all([
+            loadCSV("flood_repository_2/data/processed_observations.csv"),
+            fetch("flood_repository_2/data/broken_google_photos.json").then(response => {
+                if (!response.ok) {
+                    throw new Error(`Broken-link report HTTP ${response.status}`);
+                }
+                return response.json();
+            })
+        ]);
 
-listedObservations = observations;
-observationListBrokenGooglePhotos = new Set(brokenLinks);
+        listedObservations = observations;
+        observationListBrokenGooglePhotos = new Set(brokenLinks);
 
         // Refresh the list whenever a filter changes.
         [
