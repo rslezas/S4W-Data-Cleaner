@@ -142,7 +142,13 @@ def submissions_to_attachment_rows(submissions):
                 "local_filename": f"{a['uid']}{ext}",
             })
 
-    return pd.json_normalize(records, sep="/")
+    observations = pd.json_normalize(records, sep="/")
+
+    # With no submissions, still return the ID column so the rest of the script works
+    if observations.empty:
+        observations = pd.DataFrame(columns=["observation_id"])
+
+    return observations
 
 
 

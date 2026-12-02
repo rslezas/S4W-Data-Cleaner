@@ -112,4 +112,4 @@ st.dataframe(a[['site_id', 'value', 'n_observations', 'observed_days', 'latitude
 st.download_button('Download map data (CSV)', csv_bytes(a), 'map_values.csv', 'text/csv')
 
 for _, row in a.iterrows():
-    st.markdown(f'[{html.escape(str(row.site_id))} — open time series](temporal?station={quote(r.station_key, safe="")})')
+    st.markdown(f'[{html.escape(str(row.site_id))} — open time series](temporal?station={quote(row.station_key, safe="")})')

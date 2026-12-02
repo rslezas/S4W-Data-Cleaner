@@ -1,20 +1,19 @@
 {
-  "input_rows": 5002,
-  "input_sites": 148,
+  "input_rows": 8795,
   "accepted_qc": [
     "CheckedGood",
     "CheckedCorrected"
   ],
   "cs_daily_confirmed": false,
   "input_counts": {
-    "ground_data.csv": 102,
-    "ground_sites.csv": 58,
-    "surface_data.csv": 2086,
-    "surface_sites.csv": 41,
-    "precip_data.csv": 2814,
-    "precip_sites.csv": 49
+    "precipitation.csv": 2814,
+    "groundwater.csv": 3895,
+    "surfacewater.csv": 2086
   },
-  "invalid_or_naive_times": 0,
+  "ignored_columns": {},
+  "times_without_offset_read_as_nepal_time": 0,
+  "invalid_times": 0,
+  "input_sites": 147,
   "excluded_qc_rows": 21,
   "quarantined_duplicate_rows": 4,
   "numeric_coercions": {
@@ -35,18 +34,14 @@
   "invalid_wq_tds_ppm": 0,
   "invalid_wq_ph": 1,
   "invalid_water_level_m": 0,
-  "metadata_only_stations": 55,
+  "stations_without_accepted_values": 0,
   "missing_coordinates": 0,
-  "valid_long_values": 8448,
+  "valid_long_values": 12241,
   "input_sha256": {
-    "ground_data.csv": "f944e5928bc1c9d49115300938a9438233cf5bf7d791e2be57b5d1f49e7c1cce",
-    "ground_sites.csv": "f09b61ee8a99d80f610c367777582d58f776ac3fd7f01a0f05c4464f012c7bb0",
-    "station_pairs_template.csv": "32c6b351ddafe8c47579574d4221d3eba60ff78e5beb89ac5dc6f33138ef32a0",
-    "surface_sites.csv": "469d95856056da6b75e6034d36c1c8429e722eb24c413ad32a7fb09d448d8eff",
-    "precip_data.csv": "96c5a9ad4376ea846dca548d263d7fe40b86817e33f723a970fa1331f9253733",
-    "surface_data.csv": "b4e71270578f8d1b6acce04d94090fed48e1b51b92704c50d361cc979287f7cb",
-    "precip_sites.csv": "fa46e0fa17128a88e10cf85a77b501a1ae1075f3dfe48dcfc15a6e7f91507de6",
-    "tipping_bucket_template.csv": "07af3ecde88c3835cadcecd5b2063eb6a471f8e1a11fe35128bac5cdb927e58d"
+    "precipitation.csv": "0d8c9d60bae9a0540e81801e4c49caf57d0b24198ec618065087a2fd3ab292c7",
+    "groundwater.csv": "948479315c53cc960454aae473eebc58bd6421aeadd19310bd3629839897846d",
+    "surfacewater.csv": "2d47f8cba62eef473437920707ccea4399cb981220b1c76ad4846a718cf57b7c",
+    "tipping_bucket_template.csv": "2e9aff620e79ab42943edb3686a4e59e4a2c8ad10da00dc66678c4e2b355634f"
   },
-  "built_utc": "2026-10-27T05:55:18.431427+00:00"
+  "built_utc": "2026-12-02T09:43:02.028083+00:00"
 }

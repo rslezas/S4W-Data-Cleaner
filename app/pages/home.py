@@ -13,7 +13,7 @@ a, b, c = st.columns(3)
 
 a.metric('Observation rows supplied', f"{json.loads((DATA/'audit.json').read_text())['input_rows']:,}")
 b.metric('Stations with accepted values', t['observations'].station_key.nunique())
-c.metric('Stations in metadata', len(t['stations']))
+c.metric('Stations in data files', len(t['stations']))
 
 st.caption('Archive-wide inventory; sidebar filters apply to analysis pages. These draft data include a partial 2025 rainfall sample.')
 

@@ -1,5 +1,5 @@
 import streamlit as st
-from portal.ui import tables, filters
+from portal.ui import tables, filters, prepare_if_changed
 
 st.set_page_config(page_title='S4W Nepal · Water Data Portal',page_icon='💧',layout='wide')
 
@@ -8,6 +8,7 @@ st.markdown('**SMARTPHONES4WATER NEPAL** · Water Data Portal')
 if '_select_all' in st.session_state:
     st.session_state['stations'] = st.session_state.pop('_select_all')
 
+prepare_if_changed()
 t = tables()
 
 st.session_state['filters'] = filters(t)

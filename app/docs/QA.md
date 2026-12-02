@@ -22,7 +22,7 @@
 
 Duplicate groups: HM09 at 2021-02-23 12:45 Nepal time and KD01 at 2024-05-22
 10:12 Nepal time. All four rows remain downloadable for review. The original
-CS, SW and GW files are included without alteration in `data/raw/`.
+CS, SW and GW files are kept without alteration in `data/input/`.
 
 Rainfall covers January 1–October 10, 2025. Surface water covers January 7,
 2017–June 1, 2026. Groundwater covers July 2017–December 2025, with four stations

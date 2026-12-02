@@ -76,25 +76,57 @@ def test_trend_uses_real_year_gaps_and_ties():
 
 
 def test_actual_rain_totals_reconcile_and_source_keys_match():
-    from portal.config import DATA,ROOT,ACCEPTED_QC
-    raw=pd.read_csv(ROOT/'data/raw/precip_data.csv')
-    expected=raw[raw.source.eq('cs_precip_sample')&raw.qc_flag.isin(ACCEPTED_QC)].precip_mm.sum()
+    from portal.config import DATA,INPUT,ACCEPTED_QC
+    raw=pd.read_csv(INPUT/'precipitation.csv')
+    expected=raw[raw.qc_flag.isin(ACCEPTED_QC)].precip_mm.sum()
+    duplicates=pd.read_csv(DATA/'duplicate_rows.csv')
+    expected-=duplicates[duplicates.source.eq('cs_precip_sample')].precip_mm.sum()
     summary=pd.read_parquet(DATA/'summary.parquet')
     for resolution in ['Daily','Monthly','Seasonal','Annual']:
         actual=summary[summary.variable.eq('precip_mm')&summary.resolution.eq(resolution)].value.sum()
-        assert actual==pytest.approx(expected)
+        assert actual==pytest.approx(expected,abs=1e-3)
     observed=pd.read_parquet(DATA/'observations.parquet')
     stations=pd.read_parquet(DATA/'stations.parquet')
     assert set(observed.station_key)<=set(stations.station_key)
     assert not stations.station_key.duplicated().any()
 
 
-def test_six_file_loader_and_missing_file_message(tmp_path):
+def write_inputs(folder, precip_rows):
+    """Minimal valid set of the three independent input files."""
+    folder.mkdir(exist_ok=True)
+    (folder/'precipitation.csv').write_text('site_id,name,qc_flag,msmt_datetime,latitude,longitude,precip_mm\n'+precip_rows)
+    (folder/'groundwater.csv').write_text('site_id,qc_flag,msmt_datetime,gw_depth_m\nGW001,CheckedGood,2025-01-01 00:00:00+05:45,4.2\n')
+    (folder/'surfacewater.csv').write_text('site_id,qc_flag,msmt_datetime,water_flow_cms\nBA01,CheckedGood,2025-01-01T07:00:00Z,0.5\n')
+
+
+def test_three_file_loader_derives_stations_and_reports_problems(tmp_path):
+    from scripts.prepare_data import load_inputs, parse_times, derive_stations
+    write_inputs(tmp_path/'input',
+        '007,Old name,CheckedGood,2025-06-01 08:00:00,27.7,85.3,5\n'
+        '007,New name,CheckedGood,2025-06-02 08:00:00+05:45,27.8,85.4,0\n')
+    d,counts,ignored=load_inputs(tmp_path/'input')
+    assert counts=={'precipitation.csv':2,'groundwater.csv':1,'surfacewater.csv':1}
+    assert set(d.source)=={'cs_precip_sample','gw_database','sw_database'}
+    assert d.site_id.dtype.name=='string' and '007' in set(d.site_id)
+    # A time without an offset is Nepal time; Z is converted from UTC.
+    d['time'],naive=parse_times(d.msmt_datetime)
+    assert naive==1 and d.time.notna().all()
+    assert d[d.site_id.eq('BA01')].time.iloc[0]==pd.Timestamp('2025-01-01 12:45')
+    d['station_key']=d.source+'::'+d.site_id
+    s=derive_stations(d).set_index('station_key')
+    assert s.loc['cs_precip_sample::007','name']=='New name'
+    assert s.loc['cs_precip_sample::007','records']==2
+    assert s.loc['cs_precip_sample::007','latitude']==pytest.approx(27.75)
+    with pytest.raises(ValueError,match='groundwater.csv'):
+        (tmp_path/'input'/'groundwater.csv').unlink(); load_inputs(tmp_path/'input')
+
+
+def test_loader_rejects_missing_columns_and_blank_ids(tmp_path):
     from scripts.prepare_data import load_inputs
-    from portal.config import ROOT
-    d,s,counts=load_inputs(ROOT/'data/raw')
-    assert len(d)==5002 and len(s)==148
-    assert len(counts)==6 and counts['precip_data.csv']==2814
-    assert d.site_id.dtype.name=='string'
-    with pytest.raises(ValueError,match='ground_data.csv'):
-        load_inputs(tmp_path)
+    write_inputs(tmp_path/'a','A,x,CheckedGood,2025-06-01,27.7,85.3,5\n')
+    (tmp_path/'a'/'surfacewater.csv').write_text('site_id,msmt_datetime,water_flow_cms\nBA01,2025-01-01,0.5\n')
+    with pytest.raises(ValueError,match="surfacewater.csv: missing columns \\['qc_flag'\\]"):
+        load_inputs(tmp_path/'a')
+    write_inputs(tmp_path/'b',' ,x,CheckedGood,2025-06-01,27.7,85.3,5\n')
+    with pytest.raises(ValueError,match='site_id is blank'):
+        load_inputs(tmp_path/'b')

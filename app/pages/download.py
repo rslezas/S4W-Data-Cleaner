@@ -1,7 +1,7 @@
 import json
 import streamlit as st
 from portal.ui import *
-from portal.config import ROOT,DATA,VARIABLES
+from portal.config import ROOT,DATA,TEMPLATES,VARIABLES
 
 t,f = context(require=False)
 
@@ -37,7 +37,7 @@ else:
     st.download_button('Download all station metadata',csv_bytes(t['stations']),'station_metadata.csv','text/csv')
     st.download_button('Download quality report',(DATA/'audit.json').read_bytes(),'quality_report.json','application/json')
     st.download_button('Download quarantined duplicates',(DATA/'duplicate_rows.csv').read_bytes(),'duplicate_rows.csv','text/csv')
-    st.download_button('Download empty tipping-bucket template',(ROOT/'data/raw/tipping_bucket_template.csv').read_bytes(),'tipping_bucket_template.csv','text/csv')
+    st.download_button('Download empty tipping-bucket template',(TEMPLATES/'tipping_bucket_template.csv').read_bytes(),'tipping_bucket_template.csv','text/csv')
     st.download_button('Download data contract',(ROOT/'docs/DATA_CONTRACT.md').read_text(),'DATA_CONTRACT.md','text/markdown')
     
     st.caption('Chart-specific CSV, interactive HTML and PNG downloads are available beside each chart. All downloads reflect the prepared dataset, not edits to the original source files.')

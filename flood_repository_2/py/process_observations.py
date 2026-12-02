@@ -20,12 +20,14 @@ evidence_type_aliases = {
     "picture": "Image",
 }
 
-# Read observations and manual observations
-observations = pd.read_csv(observations_path, low_memory=False)
-
-# Abort if the fetch step left nothing, so good data is never overwritten
-if observations.empty:
-    sys.exit("observations.csv is empty; leaving processed_observations.csv unchanged.")
+# Read observations and manual observations.
+# No Kobo submissions is valid: observations.csv then has only its header (or is
+# missing/empty), and only the manual observations are processed. A failed fetch
+# stops the workflow before this script runs, so an empty file here is not an error.
+if observations_path.exists() and observations_path.stat().st_size > 0:
+    observations = pd.read_csv(observations_path, low_memory=False)
+else:
+    observations = pd.DataFrame(columns=["observation_id"])
 
 records = observations.to_dict("records")
 

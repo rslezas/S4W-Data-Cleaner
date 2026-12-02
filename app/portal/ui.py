@@ -2,7 +2,7 @@
 import json
 import pandas as pd
 import streamlit as st
-from portal.config import DATA, VARIABLES, LABELS
+from portal.config import DATA, VARIABLES, LABELS, input_hashes
 
 
 @st.cache_data(show_spinner='Loading prepared station data…')
@@ -12,10 +12,34 @@ def load_tables(version):
     return {n:pd.read_parquet(DATA/f'{n}.parquet') for n in names}
 
 
+@st.cache_resource(show_spinner='Data files changed. Preparing the new data…')
+def rebuild(input_version):
+    """Run the offline preparation once per set of input files (shared by all users)."""
+    from scripts.prepare_data import main
+    main()
+    return input_version
+
+
+def prepare_if_changed():
+    """Called once per page load from app.py. Rebuilds automatically when any input CSV
+    differs from the last prepared build, so replacing a file in data/input/ is enough."""
+    path = DATA/'audit.json'
+    current = input_hashes()
+    built = json.loads(path.read_text()).get('input_sha256', {}) if path.exists() else {}
+    if current != built:
+        try:
+            rebuild(json.dumps(current, sort_keys=True))
+        except (ValueError, KeyError, OSError) as exc:
+            st.error(f'The data files in data/input/ could not be prepared: {exc}')
+            if not path.exists():
+                st.stop()
+            st.warning('Showing the previously prepared data until the files are fixed.')
+
+
 def tables():
     path = DATA/'audit.json'
     if not path.exists():
-        st.error('Prepared data is missing. Run `python -m scripts.prepare_data` from the project folder, then reload.')
+        st.error('Prepared data is missing. Run `python -m scripts.prepare_data` from the app folder, then reload.')
         st.stop()
     try:
         return load_tables(path.stat().st_mtime_ns)

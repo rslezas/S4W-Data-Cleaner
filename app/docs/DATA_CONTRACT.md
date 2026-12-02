@@ -1,15 +1,20 @@
 # Data input/output contract
 
-## Observation input: `data/raw/ground_data.csv`, `surface_data.csv`, `precip_data.csv`
+## Input files: `data/input/precipitation.csv`, `groundwater.csv`, `surfacewater.csv`
 
+Three independent files, one per water type. The file name decides the dataset
+(`cs_precip_sample`, `gw_database`, `sw_database`); nothing is joined across files.
 One row is a source observation, potentially containing several measured variables.
-UTF-8 CSV, header row, decimal point numeric values, blanks for unknown values.
+UTF-8 CSV (Excel's "CSV UTF-8" is fine), header row, decimal point numeric values,
+blanks for unknown values. Column order does not matter; unknown columns, and
+measurement columns belonging to another water type, are ignored and listed in
+`audit.json` under `ignored_columns`.
 
 | Column | Required | Type and meaning |
 | --- | --- | --- |
 | site_id | Yes | String, preserve leading zeros; not globally unique |
-| source | Yes | String: cs_precip_sample, sw_database or gw_database |
-| msmt_datetime | Yes | ISO 8601 with explicit offset, e.g. 2025-06-01 08:00:00+05:45 |
+| source | Optional | The sponsor's own label (e.g. s4w_nepal_v1.6); kept as `original_source` |
+| msmt_datetime | Yes | Date/time. With an offset (+05:45, Z) it is converted; without one it is read as Nepal time |
 | qc_flag | Yes | CheckedGood or CheckedCorrected accepted; other values excluded |
 | precip_mm | For rainfall | Nonnegative observed accumulated amount in mm |
 | gw_depth_m | For groundwater | Depth in m; source reference/sign must be confirmed |
@@ -19,12 +24,13 @@ UTF-8 CSV, header row, decimal point numeric values, blanks for unknown values.
 | wq_tds_ppm | Optional | Nonnegative dissolved solids in ppm |
 | wq_ph | Optional | Numeric pH from 0 to 14 |
 | water_level_m | Optional | Numeric water level in m; datum is source-specific |
-| latitude, longitude | Coordinate fallback | WGS84 decimal degrees |
+| latitude, longitude | Recommended | WGS84 decimal degrees; a station's map position is the median of its rows |
 | elevation | Optional | Source elevation, not used as a water-level datum |
+| name, project, watershed | Optional | Station details; each station takes its latest non-blank value |
 
 All accepted times are converted to Asia/Kathmandu and stored as naive local
 wall-clock datetimes in prepared tables. Consumers must not interpret these as
-UTC. Original offset-bearing inputs remain unchanged in `data/raw/`.
+UTC. Input files in `data/input/` are never modified.
 
 The groundwater source is treated as monthly observations because it supplies
 first-of-month timestamps and a monthly database convention. Hourly/daily
@@ -38,30 +44,21 @@ where physically invalid; negative level/depth values are retained because datum
 may permit them. Invalid pH is excluded. Exact station/time duplicate groups are
 quarantined in full, including their other variables, pending reconciliation.
 
-## Station input: `data/raw/ground_sites.csv`, `surface_sites.csv`, `precip_sites.csv`
+## Stations
 
-One row per source-qualified station. Required: site_id, source, latitude,
-longitude. Optional source fields retained: name, project, records, watershed,
-elevation, start_date, end_date, timestep.
-
-| Metadata source | Observation source |
-| --- | --- |
-| s4w_nepal_v1.6 | cs_precip_sample |
-| Flow_SW_DB | sw_database |
-| GW New Database | gw_database |
-
-`station_key = source + "::" + site_id` after mapping. Do not join on site_id alone.
-All 148 metadata stations remain in the archive even when no observations were
-supplied. Metadata counts/start/end are not treated as authoritative data coverage.
-Coordinates use station metadata first, then median observed coordinates if absent.
-Invalid lat/lon pairs are omitted from maps. Coordinate movement is not modelled.
+There is no separate station file. `stations.parquet` is built from the input
+rows: one row per `station_key = dataset + "::" + site_id` (do not join on
+site_id alone), with name/project/watershed (latest non-blank value), median
+latitude/longitude/elevation, record count, first and last observation time, and
+`valid_values` (accepted measurements). Invalid lat/lon pairs are omitted from
+maps. Coordinate movement is not modelled.
 
 ## Prepared outputs (`data/processed/`)
 
 | Output | Row grain | Main fields |
 | --- | --- | --- |
 | observations.parquet | One accepted variable measurement | station_key, source, site_id, time, qc_flag, variable, value |
-| stations.parquet | One source-qualified station | Original metadata, original_source, mapped source, station_key, valid_values |
+| stations.parquet | One source-qualified station | station_key, source, original_source, site_id, name, project, watershed, coordinates, records, start/end, valid_values |
 | summary.parquet | Station × variable × resolution × period | Fields defined below |
 | climatology.parquet | Station × variable × calendar month | climatology, baseline_years, baseline_start, baseline_end |
 | anomalies.parquet | Qualifying station-month observation | Monthly fields, baseline fields, anomaly |
@@ -132,7 +129,7 @@ can be confounded by seasonal sampling. No air-temperature estimate is made.
 
 ## Future tipping-bucket input
 
-`data/raw/tipping_bucket_template.csv` is header-only by design:
+`data/templates/tipping_bucket_template.csv` is header-only by design:
 
 ```csv
 site_id,timestamp,precip_mm,interval_minutes

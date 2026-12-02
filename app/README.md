@@ -1,25 +1,28 @@
-## Updated six-file input layout
+## Data files: one CSV per water type
 
-Place these files in `data/raw/`:
+The portal reads three independent files from `data/input/`:
 
-| Water type | Measurements | Station mastersheet |
+| Water type | File | Measurement columns |
 | --- | --- | --- |
-| Groundwater | ground_data.csv | ground_sites.csv |
-| Surface water | surface_data.csv | surface_sites.csv |
-| Precipitation | precip_data.csv | precip_sites.csv |
+| Precipitation | precipitation.csv | precip_mm |
+| Groundwater | groundwater.csv | gw_depth_m |
+| Surface water | surfacewater.csv | water_flow_cms, water_level_m, wq_temp_c, wq_ec_uscm, wq_tds_ppm, wq_ph |
 
-Keep the supplied wide-format columns, including `site_id`, `source`,
-`msmt_datetime`, `qc_flag` and variable-specific measurement columns.
-No conversion to the proposed `station_id,datetime,variable,value` input schema
-is required. Preprocessing converts to long format internally. The old combined
-CSVs are no longer read. Source aliases in station mastersheets are mapped.
+Each file stands alone. Required columns: `site_id`, `msmt_datetime`, `qc_flag`
+and at least one measurement column. Optional: `name`, `project`, `watershed`,
+`source`, `latitude`, `longitude`, `elevation`. Column order does not matter and
+unknown columns are ignored (listed in the quality report). There is no separate
+station file: station details are taken from each station's rows.
 
-After replacing CSVs, run `python -m scripts.prepare_data`, then start or reload
-Streamlit. Prepared outputs from the new files are included for immediate use.
+**To update the data, replace the whole file** with the sponsor's full export,
+keeping the same file name (on GitHub: open `app/data/input/`, then
+*Add file → Upload files*). The portal notices the change and rebuilds the
+prepared data on its next page load. If a file has a problem, the portal shows
+what is wrong and keeps showing the previous data until it is fixed.
 
 # S4W Nepal — Streamlit Data Portal
 
-A runnable, six-page draft using the supplied the six separate observation and station CSVs.
+A runnable, six-page draft using three independent CSVs (precipitation, groundwater, surface water).
 The archive includes the original CSVs, prepared tables, commented Python code,
 page-layout sketches, data contracts, and tests. No hosted service is created.
 
@@ -41,23 +44,24 @@ python -m streamlit run app.py
 ```
 
 Prepared data is included, so the first launch does not need preprocessing.
-To refresh after changing any of the six CSVs or a scientific setting:
+The app rebuilds it automatically when a file in `data/input/` changes. To rebuild
+by hand (for example after changing a scientific setting in `portal/config.py`):
 
 ```bash
 python -m scripts.prepare_data
 python -m pytest -q
 ```
 
-Do not run preprocessing from a page: it is intentionally outside Streamlit.
-The cached loader invalidates when `data/processed/audit.json` changes.
+All processing code stays outside the pages (`scripts/prepare_data.py`); the app
+only triggers it. The cached loader invalidates when `data/processed/audit.json` changes.
 
 ## Where to edit
 
 | File | Purpose |
 | --- | --- |
 | `app.py` | Entry point, navigation and persistent sidebar widgets |
-| `views/` | Home, Temporal, Spatial, Integrated, Data & Download, About |
-| `portal/config.py` | Units, source mapping, seasons and coverage thresholds |
+| `pages/` | Home, Temporal, Spatial, Integrated, Data & Download, About |
+| `portal/config.py` | Input files, units, seasons and coverage thresholds |
 | `portal/processing.py` | Aggregation, climatology, trends and future tipper adapter |
 | `portal/ui.py` | Cached loading, filters, accessible chart/table/download helper |
 | `scripts/prepare_data.py` | Validates inputs and prepares tables offline |
@@ -87,8 +91,8 @@ The cached loader invalidates when `data/processed/audit.json` changes.
 
 ## Future tipping-bucket integration
 
-1. Read `docs/DATA_CONTRACT.md` and fill `data/raw/tipping_bucket_template.csv`.
-2. Add station metadata and approved tipper/CS pairs (template in `data/raw/`).
+1. Read `docs/DATA_CONTRACT.md` and fill `data/templates/tipping_bucket_template.csv`.
+2. Add station metadata and approved tipper/CS pairs (template in `data/templates/`).
 3. Run the preprocessing command. It produces separate `tipper_*.parquet`
    products: hourly, daily, monthly/seasonal/annual, extremes and diurnal.
 4. Extend the long/summary adapter to include those products while preserving
