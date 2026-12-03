@@ -226,7 +226,7 @@ def fetch_submissions():
         to_download = new_rows.iloc[0:0]
 
     # Download attachments
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=12) as pool:
         failed_ids = {
             i for i in pool.map(
                 safe_download,
@@ -250,7 +250,7 @@ def fetch_submissions():
         parts = str(loc).split() if has_value(loc) else []
         latitude, longitude = (parts[0], parts[1]) if len(parts) >= 2 else ("", "")
 
-        evidence_type = get_text(observation, "Select_Evidence_Type")
+        evidence_type = get_text(observation, "Select_Evidence_Type").replace("_", " ")
 
         new_entry = {
             "observation_id": observation["observation_id"],
