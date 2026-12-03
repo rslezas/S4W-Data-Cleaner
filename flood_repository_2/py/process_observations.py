@@ -10,20 +10,8 @@ observations_path = site_root / "data" / "observations.csv"
 manual_observations_path = site_root / "data" / "manual_observations.csv"
 observations_output_path = site_root / "data" / "processed_observations.csv"
 
-# Optional: observation_id,event_id pairs that link observations (e.g. Kobo submissions) to flood events
 event_assignments_path = site_root / "data" / "event_assignments.csv"
 
-# Other names that forms use for the supported evidence types
-evidence_type_aliases = {
-    "photo": "Image",
-    "photograph": "Image",
-    "picture": "Image",
-}
-
-# Read observations and manual observations.
-# No Kobo submissions is valid: observations.csv then has only its header (or is
-# missing/empty), and only the manual observations are processed. A failed fetch
-# stops the workflow before this script runs, so an empty file here is not an error.
 if observations_path.exists() and observations_path.stat().st_size > 0:
     observations = pd.read_csv(observations_path, low_memory=False)
 else:
@@ -62,9 +50,9 @@ def has_value(value):
     return pd.notna(value) and str(value).strip() != ""
 
 def prepare_entry(entry, manual):
-    # Use one name for each evidence type (e.g. Kobo's "photo" becomes "Image")
+
     evidence_type = str(entry.get("evidence_type") or "").strip()
-    entry["evidence_type"] = evidence_type_aliases.get(evidence_type.lower(), evidence_type)
+    entry["evidence_type"] = evidence_type
 
     source_url = str(entry.get("source_url") or "").strip() if has_value(entry.get("source_url")) else ""
 
