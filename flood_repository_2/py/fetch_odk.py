@@ -50,6 +50,11 @@ output_columns = [
 def has_value(v):
     return pd.notna(v) and str(v).strip() != ""
 
+def get_text(observation, field):
+    # Kobo leaves out unanswered questions, so a column can be missing entirely
+    value = observation.get(field)
+    return str(value).strip() if has_value(value) else ""
+
 def get_source_url(observation):
     local = observation.get("local_filename")
     if has_value(local):
@@ -159,6 +164,17 @@ def fetch_submissions():
     rows = []
     while url:
         r = requests.get(url, headers=headers, timeout=60)
+
+        # Explain the common failures instead of only showing a traceback
+        if r.status_code in (401, 403):
+            raise SystemExit(
+                f"Kobo refused the request (HTTP {r.status_code}). The KOBO_TOKEN secret is "
+                "probably out of date: copy the current token from Kobo (Account Settings > "
+                "Security) into the repository's KOBO_TOKEN secret."
+            )
+        if r.status_code == 404:
+            raise SystemExit(f"Kobo form {ASSET_UID} was not found (HTTP 404). Check ASSET_UID.")
+
         r.raise_for_status()
         page = r.json()
         rows.extend(page["results"])
@@ -234,22 +250,22 @@ def fetch_submissions():
         parts = str(loc).split() if has_value(loc) else []
         latitude, longitude = (parts[0], parts[1]) if len(parts) >= 2 else ("", "")
 
-        evidence_type = observation["Select_Evidence_Type"]
+        evidence_type = get_text(observation, "Select_Evidence_Type")
 
         new_entry = {
             "observation_id": observation["observation_id"],
             "event_id": "",
-            "observation_title": observation["Name_of_Observation"],
+            "observation_title": get_text(observation, "Name_of_Observation"),
             "event_name": "",
-            "datetime": observation["Date_and_Time_of_Observation"],
+            "datetime": get_text(observation, "Date_and_Time_of_Observation"),
             "river": "",
             "watershed": "",
             "location": "",
             "latitude": latitude,
             "longitude": longitude,
-            "description": observation["textEvidence"],
+            "description": get_text(observation, "textEvidence"),
             "source_url": source_url,
-            "author": observation["author"],
+            "author": get_text(observation, "author"),
             "evidence_type": evidence_type,
             "qc_flag": "Unchecked",
             # Local attachment path, used by every page that shows observation media
